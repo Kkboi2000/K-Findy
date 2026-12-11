@@ -20,3 +20,7 @@ export const UsersIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><circle cx
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></Icon>;
 export const NextIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M9 5l7 7-7 7" /></Icon>;
 export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></Icon>;
+export const ShareIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></Icon>;
+export const CrownIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M4 18h16M5 18 3.5 7.5l5 4L12 5l3.5 6.5 5-4L19 18" /></Icon>;
+export const CloseIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M6 6l12 12M18 6 6 18" /></Icon>;
+export const DoorIcon = (p: SVGProps<SVGSVGElement>) => <Icon {...p}><path d="M14 4H6v16h8" /><path d="M11 12h10M17.5 8.5 21 12l-3.5 3.5" /></Icon>;

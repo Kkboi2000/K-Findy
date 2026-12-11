@@ -4,6 +4,7 @@ import { planHunt, randomSeed, renderPhoto, type Hunt } from '../engine';
 import type { Playlist } from '../game/playlist';
 import { initialRound, roundReducer } from '../game/soloGame';
 import { buzz } from '../lib/feel';
+import { preload } from '../lib/preload';
 import { Board, type Tool } from './Board';
 import { BackIcon, BulbIcon, FitIcon, MagnifierIcon, NextIcon, PencilIcon } from './icons';
 
@@ -23,14 +24,6 @@ interface Tally {
 const SOLO_COLOR = '#ffd23f';
 const CELEBRATE_MS = 1700;
 const FADE_MS = 650;
-
-const preload = (src: string) =>
-  new Promise<void>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve();
-    img.onerror = reject;
-    img.src = src;
-  });
 
 /** Load the photo and its edits sheet, then pick a fresh set of differences. */
 async function prepare(playlist: Playlist, index: number): Promise<Prepared> {
@@ -168,7 +161,7 @@ export function PlayScreen({ playlist, onExit, onReplay }: { playlist: Playlist;
             resetSignal={resetSignal}
           />
         )}
-        {stage === 'celebrate' && <Celebration ms={(state.endedAt ?? 0) - state.startedAt} misses={state.missCount} />}
+        {stage === 'celebrate' && <Celebration detail={roundDetail((state.endedAt ?? 0) - state.startedAt, state.missCount)} />}
       </section>
 
       <footer className="tool-bar">
@@ -201,7 +194,7 @@ export function PlayScreen({ playlist, onExit, onReplay }: { playlist: Playlist;
   );
 }
 
-function Clock({ from, to, running }: { from: number; to: number | null; running: boolean }) {
+export function Clock({ from, to, running }: { from: number; to: number | null; running: boolean }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!running) return;
@@ -220,8 +213,11 @@ export function formatTime(ms: number) {
 const CHEERS = ['Eagle eyes!', 'All found!', 'Nothing gets past you.', 'Spotless!', 'Sharp eyes!'];
 const CONFETTI = ['#ffd23f', '#ff6b6b', '#5fe3b5', '#d6e5f8', '#9d8cff'];
 
-function Celebration({ ms, misses }: { ms: number; misses: number }) {
-  const [cheer] = useState(() => CHEERS[Math.floor(Math.random() * CHEERS.length)]);
+const roundDetail = (ms: number, misses: number) => `${formatTime(ms)}, ${misses === 0 ? 'no misses' : misses === 1 ? '1 miss' : `${misses} misses`}`;
+
+/** Confetti and a cheer when a picture is cleared. */
+export function Celebration({ title, detail }: { title?: string; detail: string }) {
+  const [cheer] = useState(() => title ?? CHEERS[Math.floor(Math.random() * CHEERS.length)]);
   const [bits] = useState(() =>
     Array.from({ length: 36 }, (_, i) => ({
       left: Math.random() * 100,
@@ -239,9 +235,7 @@ function Celebration({ ms, misses }: { ms: number; misses: number }) {
       ))}
       <div className="celebrate-card">
         <strong>{cheer}</strong>
-        <span>
-          {formatTime(ms)}, {misses === 0 ? 'no misses' : misses === 1 ? '1 miss' : `${misses} misses`}
-        </span>
+        <span>{detail}</span>
       </div>
     </div>
   );

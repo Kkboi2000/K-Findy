@@ -1,74 +1,55 @@
-# K-Findy
+# Photo pipeline
 
-A Photo Hunt game: two pictures, a few sneaky changes, find them all. Play alone now; Team mode with friends arrives with the Supabase connection.
+Turns the photos in a folder into K-Findy puzzles. It runs once, on a computer, and its output
+(photos, edit sheets and `src/content/photos.json`) is what the game ships. The game itself needs
+no AI, no server and no API key.
 
-It runs entirely in the browser, installs on phones like an app, and is hosted free on GitHub Pages.
+For each photo it finds separate objects, skips anything on a person, and makes three versions of
+each object: **missing** (background painted back in), **a different colour**, and **an obviously
+different size** (1.6× bigger, or 0.6× when there is no room to grow). Every version is checked by
+eye before it ships.
 
-## How a game works
-
-- Pick **3, 5 or 7** differences per picture. That is the only setting.
-- Each game is **4 photos drawn at random** from the library of 24, favouring ones you have not seen lately.
-- Every difference is one of three kinds, so it is clear once you spot it:
-  - **Missing**: an object is gone, and the background is painted back in where it stood.
-  - **Colour**: an object is a clearly different colour.
-  - **Size**: an object is about 1.6× bigger, or clearly smaller when there is no room to grow.
-- People are never changed. Every difference was checked by eye before it shipped.
-
-Team mode will add one more choice per player: the colour of their circle.
-
-## Put it online
-
-Step-by-step instructions are in **[SETUP.md](SETUP.md)**: GitHub Pages for the game (solo works straight away), then the free Supabase project for Team mode.
-
-Every push to `main` republishes automatically. The deploy runs the tests first and refuses to publish if any fail.
-
-## Install on a phone
-
-- **Android (Chrome):** open the game and tap **Install K-Findy** on the title screen, or use the browser menu's "Install app".
-- **iPhone (Safari):** tap Share, then **Add to Home Screen**.
-
-Photos are saved for offline play the first time you play them.
-
-## Add or replace photos
-
-The differences are prepared once by `tools/photo-hunt` (see its README): it finds objects with an AI segmentation model, skips people, and makes the missing / colour / size versions, painting in backgrounds with an inpainting model. You check the proof sheets, list anything that looks wrong in `rejects.json`, and pack. The game ships only the results (`public/photos/` and `src/content/photos.json`), so it needs no AI, server or API key to play.
-
-## Run it on your computer
-
-Needs Node.js 22.
+## Setup
 
 ```
-npm install
-npm run dev        # play at http://localhost:5173
-npm test           # every photo, the difference planner, the game rules
-npm run build      # production build into dist/
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+pip install segment-anything==1.0 opencv-python numpy pillow
+mkdir models
+curl -L -o models/sam_vit_b.pth https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth
+curl -L -o models/big-lama.pt https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt
+export KFINDY_MODELS=$PWD/models
 ```
 
-`python tests/e2e/smoke.py http://localhost:4173/ --pwa` (after `npm run build && npm run preview`) drives the real game in a browser on desktop and phone sizes. It needs `pip install playwright && playwright install chromium`.
+Models: Segment Anything (Meta, Apache 2.0) finds objects; Mask R-CNN (torchvision) finds people to
+keep them out; LaMa (Apache 2.0) paints in the background where an object is removed.
 
-## Project map
+## Steps
 
 ```
-src/engine/       Picks the differences for a round and draws the two pictures.
-src/content/      The photo library (photos.json lists every ready-made difference).
-src/game/         Game rules: judging taps, round state, picking 4 photos.
-src/ui/           Screens: title with solo and team setup, play board, results.
-public/photos/    Each photo, plus its sheet of edited patches.
-tools/photo-hunt/ The one-time pipeline that prepares the differences.
-tests/            Unit tests and the browser smoke test.
+python make_puzzles.py segment <photos_dir> work   # find objects (about 2 minutes a photo on a laptop CPU)
+python make_puzzles.py edit work                   # make missing / colour / size versions
+python make_puzzles.py review work                 # proof sheets: work/review-<photo>.jpg
+python make_puzzles.py pack work ../../public/photos ../../src/content/photos.json
 ```
 
-## Roadmap
+Look at each review sheet (original, then missing, colour, size). Add anything that looks wrong to
+`rejects.json`, either a single version (`"o03-remove"`) or a whole object (`"o03"`), then run `pack`
+again. To add a photo, drop it in the folder and rerun the steps; finished photos are skipped.
 
-| Phase | What | Status |
-|---|---|---|
-| 1 | Foundation: design, auto-deploy, installable app | Done |
-| 2 | Solo game: zoom, pencil, answers, progression | Done |
-| 3 | Photo library: 24 photos, missing / colour / size differences, 4 random photos a game | Done |
-| 4 | Team mode on Supabase: 5-digit rooms, spots and circle colour, live circles, admin controls, daily keep-alive ping | Next |
+Every photo needs at least 8 good objects so 7-spot games always work (the tests check this).
 
-Team mode will read two settings from `.env.example`. The publishable Supabase key is safe to expose because database rules protect the data; the service-role key must never be added to this repository.
+**Crowded photo, too few objects?** Rerun just that photo in thorough mode (move its `work/<photo>`
+folder aside first):
 
-## Credits
+```
+KF_CROWD=1 KF_POINTS=40 KF_MINAREA=0.00035 KF_LIMIT=26 KF_ONLY=<photo> python make_puzzles.py segment <photos_dir> work
+```
 
-Photos: Krit. Logo and code: Krit’s vibe code. Third-party licences are in `THIRD_PARTY_NOTICES.md`.
+**Still missing an obvious object** (a big ball, a scoreboard number)? Point at it, using pixel
+positions in the original photo. Join points with `+` for one object; add `:0`, `:1` or `:2` to take a
+smaller or larger outline. New objects are added at the end, so existing ids in `rejects.json` stay valid.
+
+```
+python make_puzzles.py add work <photo> 199,473 663,83 202,161+269,161+336,161
+KF_ONLY=<photo> python make_puzzles.py edit work && KF_ONLY=<photo> python make_puzzles.py review work
+```

@@ -1,0 +1,40 @@
+# Keep Supabase awake: once a day, ask the database to tidy up old rooms.
+#
+# Supabase pauses free projects that get too little database activity over a week. This job
+# does real database work each day (it clears rooms nobody has touched for 2 days), which
+# counts as activity, but Supabase decides what is "enough", so this is a safeguard rather
+# than a guarantee. Supabase emails a warning before pausing, and a paused project can be
+# resumed from its dashboard.
+#
+# GitHub turns scheduled jobs off in public repositories after 60 days without any commits.
+# If it emails you about that, open Actions → "Keep Supabase awake" → Enable workflow.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '41 3 * * *' # 03:41 UTC = 12:41 in Japan, once a day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tidy old rooms (a small, real database query)
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "Supabase isn't set up for this repository yet (add the two repository variables). Nothing to do."
+            exit 0
+          fi
+          URL="${URL%/}"; URL="${URL%.}"
+          # One request, retried a few times if the network blips. No loops beyond that.
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --max-time 30 \
+            -X POST "$URL/rest/v1/rpc/keep_alive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
+          echo

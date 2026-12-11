@@ -22,6 +22,8 @@ interface Props {
   repeat: { id: number; at: number } | null;
   tool: Tool;
   markColor: string;
+  /** Team mode: each found difference is circled in its finder's colour. */
+  colorFor?: (id: number) => string | undefined;
   onTap: (x: number, y: number, tolerance: number) => void;
   onMissShown: (key: number) => void;
   onZoomChange?: (zoomed: boolean) => void;
@@ -167,7 +169,7 @@ export function Board(props: Props) {
   const marks = (
     <svg viewBox={`0 0 ${hunt.width} ${hunt.height}`} preserveAspectRatio="none" className="panel-marks">
       {hunt.spots.filter((sp) => foundSet.has(sp.id)).map((sp) => (
-        <FoundLoop key={sp.id} id={sp.id} box={sp.box} unit={unit} color={props.markColor} nudge={props.repeat?.id === sp.id ? props.repeat.at : undefined} />
+        <FoundLoop key={sp.id} id={sp.id} box={sp.box} unit={unit} color={props.colorFor?.(sp.id) ?? props.markColor} nudge={props.repeat?.id === sp.id ? props.repeat.at : undefined} />
       ))}
       {props.revealed && hunt.spots.filter((sp) => !foundSet.has(sp.id)).map((sp) => <RevealRing key={sp.id} box={sp.box} unit={unit} />)}
       {props.misses.map((m) => <MissMark key={m.key} x={m.x} y={m.y} unit={unit} />)}

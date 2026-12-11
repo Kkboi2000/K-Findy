@@ -23,6 +23,12 @@ export interface Hunt {
   changes: Change[];
 }
 
+/**
+ * Bump when planHunt would choose differently for the same seed. Team games rely on every
+ * player's app turning the same seed into the same differences.
+ */
+export const PLAN_VERSION = 1;
+
 const GAP = 16;
 const apart = (a: Rect, b: Rect) =>
   a.x + a.w + GAP <= b.x || b.x + b.w + GAP <= a.x || a.y + a.h + GAP <= b.y || b.y + b.h + GAP <= a.y;

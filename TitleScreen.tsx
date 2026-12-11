@@ -2,19 +2,29 @@ import { useMemo, useState } from 'react';
 import logoMark from '../assets/logo-mark.png';
 import { filesFor, PHOTOS } from '../content/photos';
 import { rectOf, renderPhoto, type Hunt } from '../engine';
-import { PHOTOS_PER_GAME, SPOT_COUNTS, type SpotCount } from '../game/playlist';
+import { PHOTOS_PER_GAME, type SpotCount } from '../game/playlist';
 import { useInstall } from '../lib/install';
-import { readPref, writePref } from '../lib/recent';
+import { readPref, readSavedRoom, writePref } from '../lib/recent';
+import { ONLINE, PREVIEW } from '../online/client';
+import { messageOf, rooms } from '../online/rooms';
 import { DownloadIcon, PlayIcon, UserIcon, UsersIcon } from './icons';
 import { loopPath } from './marks';
-
-/** Circle colours a player can pick in Team mode. */
-export const CIRCLE_COLORS = ['#ff4d6d', '#ff9f1c', '#ffd23f', '#3ddc97', '#2ec4f1', '#4d7cff', '#9d6bff', '#ff6bd6'];
+import { CIRCLE_COLORS, ColorPicker, SpotPicker } from './pickers';
 
 type Panel = 'solo' | 'team' | null;
 
-export function TitleScreen({ onSolo }: { onSolo: (count: SpotCount) => void }) {
-  const [open, setOpen] = useState<Panel>(null);
+interface TitleProps {
+  onSolo: (count: SpotCount) => void;
+  /** Go into a team room (after it was created or joined). */
+  onRoom: (roomId: string) => void;
+  /** A message to show once, e.g. why you were taken out of a room. */
+  notice?: string;
+  /** A room code from an invite link. */
+  inviteCode?: string;
+}
+
+export function TitleScreen({ onSolo, onRoom, notice, inviteCode }: TitleProps) {
+  const [open, setOpen] = useState<Panel>(inviteCode ? 'team' : null);
   const [count, setCount] = useState<SpotCount>(() => (Number(readPref('spots', '5')) as SpotCount) || 5);
   const install = useInstall();
   const toggle = (p: Panel) => setOpen((o) => (o === p ? null : p));
@@ -32,6 +42,8 @@ export function TitleScreen({ onSolo }: { onSolo: (count: SpotCount) => void }) 
       </div>
 
       <Teaser />
+
+      {notice && <p className="notice" role="status">{notice}</p>}
 
       <div className="title-actions">
         <div className="mode">
@@ -52,7 +64,7 @@ export function TitleScreen({ onSolo }: { onSolo: (count: SpotCount) => void }) 
             <UsersIcon /> Play with friends
             <span className="signature" aria-label="Krit's vibe code">Krit’s vibe code</span>
           </button>
-          {open === 'team' && <TeamPanel count={count} onCount={pickCount} />}
+          {open === 'team' && <TeamPanel count={count} onCount={pickCount} onRoom={onRoom} inviteCode={inviteCode} />}
         </div>
       </div>
 
@@ -68,57 +80,72 @@ export function TitleScreen({ onSolo }: { onSolo: (count: SpotCount) => void }) 
   );
 }
 
-function SpotPicker({ value, onChange }: { value: SpotCount; onChange: (n: SpotCount) => void }) {
-  return (
-    <div className="picker">
-      <span className="picker-label" id="spots-label">Differences per picture</span>
-      <div className="spots" role="radiogroup" aria-labelledby="spots-label">
-        {SPOT_COUNTS.map((n) => (
-          <button key={n} role="radio" aria-checked={value === n} className={value === n ? 'on' : ''} onClick={() => onChange(n)}>
-            {n}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function TeamPanel({ count, onCount }: { count: SpotCount; onCount: (n: SpotCount) => void }) {
+function TeamPanel({ count, onCount, onRoom, inviteCode }: { count: SpotCount; onCount: (n: SpotCount) => void; onRoom: (roomId: string) => void; inviteCode?: string }) {
   const [name, setName] = useState(() => readPref('name', ''));
   const [color, setColor] = useState(() => readPref('circle', CIRCLE_COLORS[0]));
-  const [joining, setJoining] = useState(false);
-  const [code, setCode] = useState('');
+  const [joining, setJoining] = useState(!!inviteCode);
+  const [code, setCode] = useState(inviteCode ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saved = useMemo(readSavedRoom, []);
+
   const pickColor = (c: string) => {
     setColor(c);
     writePref('circle', c);
   };
+  const go = async (enter: () => Promise<{ room_id: string }>) => {
+    if (!name.trim()) return setError('Type your name first.');
+    setBusy(true);
+    setError(null);
+    try {
+      onRoom((await enter()).room_id);
+    } catch (e) {
+      setError(messageOf(e));
+      setBusy(false);
+    }
+  };
+  const create = () => go(() => rooms.create(name, color, count));
+  const join = () => (code.length === 5 ? go(() => rooms.join(code, name, color)) : setError('Room codes have 5 digits.'));
+
   return (
     <div className="mode-panel" id="team-panel">
+      {ONLINE && saved && !joining && (
+        <button className="btn btn-secondary rejoin" disabled={busy} onClick={() => onRoom(saved.id)}>
+          Back to room {saved.code}
+        </button>
+      )}
       <label className="field">
         <span>Your name</span>
-        <input value={name} onChange={(e) => { setName(e.target.value.slice(0, 16)); writePref('name', e.target.value.slice(0, 16)); }} placeholder="e.g. Krit" autoComplete="nickname" />
+        <input value={name} onChange={(e) => { setName(e.target.value.slice(0, 20)); writePref('name', e.target.value.slice(0, 20)); }} placeholder="e.g. Krit" autoComplete="nickname" maxLength={20} />
       </label>
-      <div className="picker">
-        <span className="picker-label" id="color-label">Your circle colour</span>
-        <div className="swatches" role="radiogroup" aria-labelledby="color-label">
-          {CIRCLE_COLORS.map((c) => (
-            <button key={c} role="radio" aria-checked={color === c} aria-label={`Colour ${c}`} className={color === c ? 'on' : ''} style={{ ['--swatch' as string]: c }} onClick={() => pickColor(c)} />
-          ))}
-        </div>
-      </div>
+      <ColorPicker value={color} onChange={pickColor} disabled={busy} />
       {joining ? (
         <label className="field">
           <span>Room code</span>
-          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 5))} inputMode="numeric" placeholder="5 digits" className="code-input" />
+          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 5))} onKeyDown={(e) => e.key === 'Enter' && join()} inputMode="numeric" autoComplete="off" placeholder="5 digits" className="code-input" />
         </label>
       ) : (
-        <SpotPicker value={count} onChange={onCount} />
+        <SpotPicker id="team-spots" value={count} onChange={onCount} disabled={busy} />
       )}
       <div className="team-buttons">
-        <button className="btn btn-primary" disabled>New game</button>
-        <button className="btn btn-secondary" onClick={() => setJoining((j) => !j)}>{joining ? 'Back' : 'Join game'}</button>
+        {joining ? (
+          <>
+            <button className="btn btn-primary" disabled={!ONLINE || busy} onClick={join}>{busy ? 'Joining…' : 'Join room'}</button>
+            <button className="btn btn-secondary" disabled={busy} onClick={() => { setJoining(false); setError(null); }}>Back</button>
+          </>
+        ) : (
+          <>
+            <button className="btn btn-primary" disabled={!ONLINE || busy} onClick={create}>{busy ? 'Opening…' : 'New game'}</button>
+            <button className="btn btn-secondary" disabled={busy} onClick={() => { setJoining(true); setError(null); }}>Join game</button>
+          </>
+        )}
       </div>
-      <p className="team-note">Rooms open once the game is connected to its Supabase project.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!ONLINE && (
+        <p className="team-note">
+          {PREVIEW ? 'This preview can’t reach the internet, so rooms only open on your GitHub Pages site.' : 'Rooms open once the game is connected to its Supabase project.'}
+        </p>
+      )}
     </div>
   );
 }

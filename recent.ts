@@ -35,3 +35,35 @@ export function writePref(key: string, value: string) {
     /* not saved */
   }
 }
+
+/** The last team room on this device, so a reload or a closed tab can go straight back. */
+export interface SavedRoom {
+  id: string;
+  code: string;
+}
+const ROOM_KEY = 'kfindy:room:v1';
+
+export function readSavedRoom(): SavedRoom | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ROOM_KEY) ?? 'null');
+    return v && typeof v.id === 'string' && typeof v.code === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRoom(room: SavedRoom) {
+  try {
+    localStorage.setItem(ROOM_KEY, JSON.stringify(room));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function forgetRoom(id?: string) {
+  try {
+    if (!id || readSavedRoom()?.id === id) localStorage.removeItem(ROOM_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}

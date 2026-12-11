@@ -1,0 +1,27 @@
+# Keep Supabase awake: once a day, ask the database to tidy up old rooms.
+# Supabase pauses free projects with too little database activity over a week; this daily
+# query counts as activity. The URL and publishable key below are public by design.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '41 3 * * *' # 12:41 in Japan, once a day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tidy old rooms (a small, real database query)
+        env:
+          URL: https://vhyxrlqpymihloigmgvo.supabase.co
+          KEY: sb_publishable_IIiyBVlzmWG_MOcwCeIvjw_IIxsy6jy
+        run: |
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --max-time 30 \
+            -X POST "$URL/rest/v1/rpc/keep_alive" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'
+          echo

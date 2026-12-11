@@ -1,8 +1,0 @@
-node_modules
-dist
-dist-single
-dist-preview
-qa-out
-.env
-.env.local
-.DS_Store
